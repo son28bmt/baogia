@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -20,7 +21,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -89,4 +89,4 @@ private fun delta(r: PriceRow) = if (r.newPrice == 0 || r.oldPrice == 0) "" else
 
 private fun shareText(ctx: Context, text: String) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, "Chia sẻ lịch sử")) }
 
-private fun exportPng(ctx: Context, rows: List<PriceRow>, note: String): Uri? = runCatching { val w = 1080; val rowH = 76; val h = 260 + rows.size * rowH; val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(Color.WHITE.toArgb()); val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans", Typeface.NORMAL); color = android.graphics.Color.DKGRAY; textSize = 32f }; p.typeface = Typeface.DEFAULT_BOLD; p.color = android.graphics.Color.rgb(17,107,90); p.textSize = 48f; c.drawText("BẢNG GIÁ TRỨNG VỊT", 54f, 72f, p); p.typeface = Typeface.DEFAULT; p.color = android.graphics.Color.DKGRAY; p.textSize = 27f; c.drawText("Ngày ${date(System.currentTimeMillis())}", 56f, 115f, p); p.typeface = Typeface.DEFAULT_BOLD; p.textSize = 26f; c.drawText("SIZE", 60f, 176f, p); c.drawText("GIÁ CŨ", 360f, 176f, p); c.drawText("GIÁ MỚI", 690f, 176f, p); var y = 230f; rows.forEach { p.typeface = Typeface.DEFAULT; c.drawText(it.size, 70f, y, p); c.drawText(money(it.oldPrice), 360f, y, p); c.drawText(money(it.newPrice), 690f, y, p); c.drawLine(50f, y + 18, 1030f, y + 18, p); y += rowH }; p.textSize = 25f; c.drawText(note, 56f, y + 42, p); val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }; val file = File(dir, "bao-gia-${System.currentTimeMillis()}.png"); file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; FileProvider.getUriForFile(ctx, "vn.baogia.trungvit.files", file) }.getOrNull()
+private fun exportPng(ctx: Context, rows: List<PriceRow>, note: String): Uri? = runCatching { val w = 1080; val rowH = 76; val h = 260 + rows.size * rowH; val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(android.graphics.Color.WHITE); val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans", Typeface.NORMAL); color = android.graphics.Color.DKGRAY; textSize = 32f }; p.typeface = Typeface.DEFAULT_BOLD; p.color = android.graphics.Color.rgb(17,107,90); p.textSize = 48f; c.drawText("BẢNG GIÁ TRỨNG VỊT", 54f, 72f, p); p.typeface = Typeface.DEFAULT; p.color = android.graphics.Color.DKGRAY; p.textSize = 27f; c.drawText("Ngày ${date(System.currentTimeMillis())}", 56f, 115f, p); p.typeface = Typeface.DEFAULT_BOLD; p.textSize = 26f; c.drawText("SIZE", 60f, 176f, p); c.drawText("GIÁ CŨ", 360f, 176f, p); c.drawText("GIÁ MỚI", 690f, 176f, p); var y = 230f; rows.forEach { p.typeface = Typeface.DEFAULT; c.drawText(it.size, 70f, y, p); c.drawText(money(it.oldPrice), 360f, y, p); c.drawText(money(it.newPrice), 690f, y, p); c.drawLine(50f, y + 18, 1030f, y + 18, p); y += rowH }; p.textSize = 25f; c.drawText(note, 56f, y + 42, p); val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }; val file = File(dir, "bao-gia-${System.currentTimeMillis()}.png"); file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; FileProvider.getUriForFile(ctx, "vn.baogia.trungvit.files", file) }.getOrNull()
