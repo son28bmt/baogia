@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.BaoGia" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:fontFamily">sans</item><item name="android:colorAccent">#116B5A</item><item name="android:navigationBarColor">#F6F8F5</item><item name="android:statusBarColor">#116B5A</item><item name="android:windowLightStatusBar">false</item></style>
+</resources>

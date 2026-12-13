@@ -1,0 +1,92 @@
+package vn.baogia.trungvit
+
+import android.content.*
+import android.graphics.*
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
+import vn.baogia.trungvit.data.*
+import java.io.File
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.*
+
+private val Green = Color(0xFF116B5A); private val Cream = Color(0xFFF6F8F5)
+private val money = NumberFormat.getIntegerInstance(Locale("vi", "VN"))
+private fun money(n: Int) = if (n == 0) "—" else money.format(n) + " đ"
+private fun date(t: Long) = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(t))
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Green, background = Cream)) { BaoGiaApp() } } }
+}
+
+@Composable fun BaoGiaApp(vm: QuoteViewModel = viewModel()) {
+    var tab by remember { mutableIntStateOf(0) }
+    Scaffold(bottomBar = { NavigationBar(containerColor = Color.White) { NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Edit, null) }, label = { Text("Báo giá mới") }); NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.History, null) }, label = { Text("Lịch sử") }); NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Cài đặt") }) } }) { pad -> Box(Modifier.padding(pad).fillMaxSize()) { when (tab) { 0 -> EditorScreen(vm); 1 -> HistoryScreen(vm); else -> SettingsScreen(vm) } } }
+}
+
+@Composable private fun Header(title: String, subtitle: String? = null) { Column(Modifier.fillMaxWidth().background(Green).padding(horizontal = 20.dp, vertical = 18.dp)) { Text(title, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold); subtitle?.let { Text(it, color = Color.White.copy(.8f), fontSize = 15.sp) } } }
+
+@Composable private fun EditorScreen(vm: QuoteViewModel) {
+    val rows by vm.rows.collectAsState(); val note by vm.note.collectAsState(); val ctx = LocalContext.current; var showAdd by remember { mutableStateOf(false) }
+    val share = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    Column(Modifier.fillMaxSize().background(Cream)) {
+        Header("Báo giá trứng vịt", "Sửa giá rồi bấm Lưu & gửi cho khách")
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
+            item { Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) { Text("Ngày ${date(System.currentTimeMillis())}", fontSize = 18.sp, fontWeight = FontWeight.Bold); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { vm.adjustAll(-100) }) { Text("−100") }; Button(onClick = { vm.adjustAll(100) }) { Text("+100") } } } }
+            item { PriceTable(rows, vm::setPrice, vm::removeSize) }
+            item { OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Thêm size", fontSize = 17.sp) } }
+            item { Text("Ghi chú cuối", fontWeight = FontWeight.Bold, fontSize = 17.sp); OutlinedTextField(value = note, onValueChange = vm::setNote, modifier = Modifier.fillMaxWidth(), minLines = 2, textStyle = LocalTextStyle.current.copy(fontSize = 17.sp)) }
+            item { QuotePreview(rows, note) }
+        }
+        Button(onClick = { vm.saveQuote(); exportPng(ctx, rows, note)?.let { share.launch(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "image/png"; putExtra(Intent.EXTRA_STREAM, it); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Gửi báo giá")) } }, enabled = rows.any { it.newPrice > 0 }, modifier = Modifier.fillMaxWidth().padding(16.dp).height(58.dp), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("Lưu & gửi báo giá", fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+    }
+    if (showAdd) { var size by remember { mutableStateOf("") }; AlertDialog(onDismissRequest = { showAdd = false }, title = { Text("Thêm size") }, text = { OutlinedTextField(value = size, onValueChange = { size = it.filter(Char::isDigit) }, label = { Text("Ví dụ: 25") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true) }, confirmButton = { TextButton(onClick = { vm.addSize(size); showAdd = false }) { Text("Thêm") } }, dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Hủy") } }) }
+}
+
+@Composable private fun PriceTable(rows: List<PriceRow>, setPrice: (Int, String) -> Unit, remove: (Int) -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.padding(10.dp)) { Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text("SIZE", fontWeight = FontWeight.Bold); Text("GIÁ CŨ", fontWeight = FontWeight.Bold); Text("GIÁ MỚI", fontWeight = FontWeight.Bold) } rows.forEachIndexed { i, r -> Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Text(r.size, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(42.dp)); Text(money(r.oldPrice), modifier = Modifier.width(82.dp), fontSize = 14.sp); OutlinedTextField(value = if (r.newPrice == 0) "" else r.newPrice.toString(), onValueChange = { setPrice(i, it) }, placeholder = { Text("nhập giá") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), textStyle = LocalTextStyle.current.copy(fontSize = 16.sp)); Text(delta(r), color = if (r.newPrice >= r.oldPrice) Green else Color(0xFFC62828), fontSize = 13.sp, modifier = Modifier.width(62.dp)); IconButton(onClick = { remove(i) }) { Icon(Icons.Default.Close, "Xóa size", tint = Color.Gray) } } } } }
+}
+private fun delta(r: PriceRow) = if (r.newPrice == 0 || r.oldPrice == 0) "" else (if (r.newPrice - r.oldPrice > 0) "+" else "") + money(r.newPrice - r.oldPrice)
+
+@Composable private fun QuotePreview(rows: List<PriceRow>, note: String) { Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.padding(16.dp)) { Text("XEM TRƯỚC BÁO GIÁ", color = Green, fontWeight = FontWeight.Bold); Spacer(Modifier.height(8.dp)); Text("BẢNG GIÁ TRỨNG VỊT", fontSize = 21.sp, fontWeight = FontWeight.Bold); rows.forEach { Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text("Size ${it.size}"); Text(money(it.newPrice), fontWeight = FontWeight.Bold) } }; HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text(note, fontSize = 14.sp, color = Color.DarkGray) } } }
+
+@Composable private fun HistoryScreen(vm: QuoteViewModel) {
+    val quotes by vm.quotes.collectAsState(); val ctx = LocalContext.current; val scope = rememberCoroutineScope(); var confirm by remember { mutableStateOf<QuoteEntity?>(null) }; var from by remember { mutableStateOf(0L) }; var to by remember { mutableStateOf(Long.MAX_VALUE) }; var filter by remember { mutableStateOf("") }
+    val filtered = quotes.filter { it.createdAt in from..to && (filter.isBlank() || date(it.createdAt).contains(filter)) }
+    Column(Modifier.fillMaxSize().background(Cream)) { Header("Lịch sử báo giá", "Đã lưu ${quotes.size} báo giá trên máy này")
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { OutlinedTextField(value = filter, onValueChange = { filter = it }, label = { Text("Lọc ngày dd/MM/yyyy") }, singleLine = true, modifier = Modifier.weight(1f)); Button(onClick = { val list = filtered.map { mapOf("Ngày" to date(it.createdAt), "Ghi chú" to it.note) }; shareText(ctx, list.joinToString("\n") { "${it["Ngày"]}: ${it["Ghi chú"]}" }) }) { Text("CSV") } }
+        if (filtered.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Chưa có báo giá nào", fontSize = 19.sp, color = Color.Gray) } else LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { items(filtered, key = { it.id }) { q -> val qRows = remember(q.rowsJson) { runCatching { org.json.JSONArray(q.rowsJson) }.getOrNull() }; Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.padding(16.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(date(q.createdAt), fontSize = 19.sp, fontWeight = FontWeight.Bold); Text("${qRows?.length() ?: 0} size", color = Green) }; Text(q.note, color = Color.Gray, maxLines = 1); Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) { Button(onClick = { vm.copyQuote(q) }) { Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(4.dp)); Text("Dùng lại") }; OutlinedButton(onClick = { confirm = q }) { Icon(Icons.Default.DeleteOutline, null); Spacer(Modifier.width(4.dp)); Text("Xóa") } } } } } }
+    }
+    confirm?.let { q -> AlertDialog(onDismissRequest = { confirm = null }, title = { Text("Xóa báo giá?") }, text = { Text("Báo giá ngày ${date(q.createdAt)} sẽ bị xóa khỏi máy.") }, confirmButton = { TextButton(onClick = { vm.delete(q); confirm = null }) { Text("Xóa") } }, dismissButton = { TextButton(onClick = { confirm = null }) { Text("Hủy") } }) }
+}
+
+@Composable private fun SettingsScreen(vm: QuoteViewModel) { val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) scope.launch { ctx.contentResolver.openOutputStream(uri)?.use { it.write(vm.backupJson().toByteArray()) } } }; val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { vm.restoreJson(it.readText()) } }; Column(Modifier.fillMaxSize().background(Cream)) { Header("Cài đặt", "Dữ liệu chỉ nằm trên điện thoại của bạn"); Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text("Sao lưu & khôi phục", fontSize = 20.sp, fontWeight = FontWeight.Bold); Button(onClick = { create.launch("bao-gia-trung-vit-${date(System.currentTimeMillis())}.json") }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Icon(Icons.Default.Download, null); Spacer(Modifier.width(8.dp)); Text("Sao lưu dữ liệu JSON", fontSize = 18.sp) }; OutlinedButton(onClick = { open.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Icon(Icons.Default.Upload, null); Spacer(Modifier.width(8.dp)); Text("Khôi phục từ file JSON", fontSize = 18.sp) }; Text("Mẹo: Sau khi khôi phục, hãy mở Lịch sử để kiểm tra lại các ngày đã lưu.", color = Color.Gray) } } }
+
+private fun shareText(ctx: Context, text: String) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }, "Chia sẻ lịch sử")) }
+
+private fun exportPng(ctx: Context, rows: List<PriceRow>, note: String): Uri? = runCatching { val w = 1080; val rowH = 76; val h = 260 + rows.size * rowH; val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(Color.WHITE.toArgb()); val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans", Typeface.NORMAL); color = android.graphics.Color.DKGRAY; textSize = 32f }; p.typeface = Typeface.DEFAULT_BOLD; p.color = android.graphics.Color.rgb(17,107,90); p.textSize = 48f; c.drawText("BẢNG GIÁ TRỨNG VỊT", 54f, 72f, p); p.typeface = Typeface.DEFAULT; p.color = android.graphics.Color.DKGRAY; p.textSize = 27f; c.drawText("Ngày ${date(System.currentTimeMillis())}", 56f, 115f, p); p.typeface = Typeface.DEFAULT_BOLD; p.textSize = 26f; c.drawText("SIZE", 60f, 176f, p); c.drawText("GIÁ CŨ", 360f, 176f, p); c.drawText("GIÁ MỚI", 690f, 176f, p); var y = 230f; rows.forEach { p.typeface = Typeface.DEFAULT; c.drawText(it.size, 70f, y, p); c.drawText(money(it.oldPrice), 360f, y, p); c.drawText(money(it.newPrice), 690f, y, p); c.drawLine(50f, y + 18, 1030f, y + 18, p); y += rowH }; p.textSize = 25f; c.drawText(note, 56f, y + 42, p); val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }; val file = File(dir, "bao-gia-${System.currentTimeMillis()}.png"); file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; FileProvider.getUriForFile(ctx, "vn.baogia.trungvit.files", file) }.getOrNull()
