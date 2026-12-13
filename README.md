@@ -1,4 +1,4 @@
-# Báo giá trứng vịt (Android)
+# Báo giá Trứng (Android)
 
 Ứng dụng native Kotlin + Jetpack Compose + Room, hoạt động offline hoàn toàn.
 
