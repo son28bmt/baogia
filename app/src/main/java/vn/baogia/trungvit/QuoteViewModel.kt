@@ -33,7 +33,7 @@ class QuoteViewModel(app: Application) : AndroidViewModel(app) {
 
     init { viewModelScope.launch { dao.observeAll().collect { _quotes.value = it } }; loadDraft() }
 
-    private fun displayPrice(value: Int) = if (value == 0) "" else String.format(java.util.Locale.US, "%.1f", value / 1000.0)
+    private fun displayPrice(value: Int) = if (value == 0) "" else value.toString()
     private fun defaultRows() = DEFAULT_PRODUCTS.map { PriceRow(it, 0, 0, "") }
     private fun parseRows(json: String): List<PriceRow> = runCatching {
         val a = JSONArray(json); (0 until a.length()).map { val o = a.getJSONObject(it); val newPrice = o.optInt("new"); PriceRow(o.getString("size"), o.optInt("old"), newPrice, displayPrice(newPrice)) }
@@ -49,7 +49,7 @@ class QuoteViewModel(app: Application) : AndroidViewModel(app) {
     }
     private fun persistDraft() { prefs.edit().putInt("version", DRAFT_VERSION).putString("rows", rowsJson(_rows.value)).putString("note", _note.value).putLong("date", _draftDate.value).apply() }
     fun setLabel(index: Int, value: String) { _rows.value = _rows.value.mapIndexed { i, r -> if (i == index) r.copy(size = value) else r }; persistDraft() }
-    fun setPrice(index: Int, value: String) { val parsed = value.trim().replace(',', '.').toDoubleOrNull(); val number = if (parsed == null) 0 else if (parsed < 1000) (parsed * 1000).toInt() else parsed.toInt(); _rows.value = _rows.value.mapIndexed { i, r -> if (i == index) r.copy(newPrice = number, newText = value) else r }; persistDraft() }
+    fun setPrice(index: Int, value: String) { val number = value.filter { it.isDigit() }.toIntOrNull() ?: 0; _rows.value = _rows.value.mapIndexed { i, r -> if (i == index) r.copy(newPrice = number, newText = value) else r }; persistDraft() }
     fun setNote(value: String) { _note.value = value; persistDraft() }
     fun adjustAll(delta: Int) { _rows.value = _rows.value.map { it.copy(newPrice = (it.newPrice + delta).coerceAtLeast(0)) }; persistDraft() }
     fun addSize(size: String) { if (size.isNotBlank()) { val old = _quotes.value.firstOrNull()?.let { parseRows(it.rowsJson).find { r -> r.size == size.trim() }?.newPrice } ?: 0; _rows.value += PriceRow(size.trim(), old, 0, ""); persistDraft() } }
