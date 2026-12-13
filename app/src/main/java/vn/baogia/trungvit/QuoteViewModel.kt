@@ -30,9 +30,11 @@ class QuoteViewModel(app: Application) : AndroidViewModel(app) {
     val note: StateFlow<String> = _note.asStateFlow()
     private val _draftDate = MutableStateFlow(System.currentTimeMillis())
     val draftDate: StateFlow<Long> = _draftDate.asStateFlow()
+    private val _oldPriceDate = MutableStateFlow(System.currentTimeMillis())
+    val oldPriceDate: StateFlow<Long> = _oldPriceDate.asStateFlow()
     val availableProducts: List<String> = DEFAULT_PRODUCTS
 
-    init { viewModelScope.launch { dao.observeAll().collect { _quotes.value = it } }; loadDraft() }
+    init { viewModelScope.launch { dao.observeAll().collect { list -> _quotes.value = list; if (!prefs.contains("oldDate") && list.isNotEmpty()) _oldPriceDate.value = list.first().createdAt } }; loadDraft() }
 
     private fun displayPrice(value: Int) = if (value == 0) "" else value.toString()
     private fun defaultRows() = emptyList<PriceRow>()
@@ -47,18 +49,21 @@ class QuoteViewModel(app: Application) : AndroidViewModel(app) {
         _rows.value = if (version == DRAFT_VERSION && saved != null) parseRows(saved) else defaultRows()
         _note.value = prefs.getString("note", DEFAULT_NOTE) ?: DEFAULT_NOTE
         _draftDate.value = prefs.getLong("date", System.currentTimeMillis())
+        _oldPriceDate.value = prefs.getLong("oldDate", System.currentTimeMillis())
     }
-    private fun persistDraft() { prefs.edit().putInt("version", DRAFT_VERSION).putString("rows", rowsJson(_rows.value)).putString("note", _note.value).putLong("date", _draftDate.value).apply() }
+    private fun persistDraft() { prefs.edit().putInt("version", DRAFT_VERSION).putString("rows", rowsJson(_rows.value)).putString("note", _note.value).putLong("date", _draftDate.value).putLong("oldDate", _oldPriceDate.value).apply() }
+    fun setDraftDate(value: Long) { _draftDate.value = value; persistDraft() }
+    fun setOldPriceDate(value: Long) { _oldPriceDate.value = value; persistDraft() }
     fun setLabel(index: Int, value: String) { _rows.value = _rows.value.mapIndexed { i, r -> if (i == index) r.copy(size = value) else r }; persistDraft() }
     fun setPrice(index: Int, value: String) { val number = value.filter { it.isDigit() }.toIntOrNull() ?: 0; _rows.value = _rows.value.mapIndexed { i, r -> if (i == index) r.copy(newPrice = number, newText = value) else r }; persistDraft() }
     fun setNote(value: String) { _note.value = value; persistDraft() }
     fun adjustAll(delta: Int) { _rows.value = _rows.value.map { it.copy(newPrice = (it.newPrice + delta).coerceAtLeast(0)) }; persistDraft() }
     fun addSize(size: String) { val name = size.trim(); if (name.isNotBlank() && _rows.value.none { it.size.equals(name, ignoreCase = true) }) { val old = _quotes.value.firstOrNull()?.let { parseRows(it.rowsJson).find { r -> r.size.equals(name, ignoreCase = true) }?.newPrice } ?: 0; _rows.value += PriceRow(name, old, 0, ""); persistDraft() } }
     fun removeSize(index: Int) { _rows.value = _rows.value.filterIndexed { i, _ -> i != index }; persistDraft() }
-    fun saveQuote() { if (_rows.value.none { it.newPrice > 0 }) return; viewModelScope.launch { val savedRows = _rows.value; dao.insert(QuoteEntity(createdAt = _draftDate.value, rowsJson = rowsJson(savedRows), note = _note.value)); _rows.value = savedRows.map { it.copy(oldPrice = it.newPrice, newPrice = 0, newText = "") }; _note.value = DEFAULT_NOTE; _draftDate.value = System.currentTimeMillis(); persistDraft() } }
-    fun copyQuote(q: QuoteEntity) { val source = parseRows(q.rowsJson); _rows.value = source.map { it.copy(oldPrice = it.newPrice, newPrice = 0, newText = "") }; _note.value = q.note; _draftDate.value = System.currentTimeMillis(); persistDraft() }
+    fun saveQuote() { if (_rows.value.none { it.newPrice > 0 }) return; viewModelScope.launch { val savedRows = _rows.value; val savedDate = _draftDate.value; dao.insert(QuoteEntity(createdAt = savedDate, rowsJson = rowsJson(savedRows), note = _note.value)); _rows.value = savedRows.map { it.copy(oldPrice = it.newPrice, newPrice = 0, newText = "") }; _note.value = DEFAULT_NOTE; _oldPriceDate.value = savedDate; _draftDate.value = System.currentTimeMillis(); persistDraft() } }
+    fun copyQuote(q: QuoteEntity) { val source = parseRows(q.rowsJson); _rows.value = source.map { it.copy(oldPrice = it.newPrice, newPrice = 0, newText = "") }; _note.value = q.note; _oldPriceDate.value = q.createdAt; _draftDate.value = System.currentTimeMillis(); persistDraft() }
     fun delete(q: QuoteEntity) = viewModelScope.launch { dao.delete(q) }
-    fun resetDraft() { _rows.value = (_quotes.value.firstOrNull()?.let { parseRows(it.rowsJson).map { r -> r.copy(oldPrice = r.newPrice, newPrice = 0, newText = "") } } ?: defaultRows()); _note.value = DEFAULT_NOTE; _draftDate.value = System.currentTimeMillis(); persistDraft() }
+    fun resetDraft() { _rows.value = (_quotes.value.firstOrNull()?.let { _oldPriceDate.value = it.createdAt; parseRows(it.rowsJson).map { r -> r.copy(oldPrice = r.newPrice, newPrice = 0, newText = "") } } ?: defaultRows()); _note.value = DEFAULT_NOTE; _draftDate.value = System.currentTimeMillis(); persistDraft() }
     suspend fun backupJson(): String { val all = dao.observeAll().first(); return JSONArray().apply { all.forEach { put(JSONObject().put("createdAt", it.createdAt).put("rows", JSONArray(it.rowsJson)).put("note", it.note)) } }.toString(2) }
     fun restoreJson(json: String) { viewModelScope.launch { val a = JSONArray(json); val list = (0 until a.length()).map { val o = a.getJSONObject(it); QuoteEntity(createdAt = o.getLong("createdAt"), rowsJson = o.getJSONArray("rows").toString(), note = o.optString("note", DEFAULT_NOTE)) }; dao.deleteAll(); dao.insertAll(list); resetDraft() } }
 }
