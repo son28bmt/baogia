@@ -59,22 +59,45 @@ class MainActivity : ComponentActivity() {
         Header("Báo giá trứng vịt", "Sửa giá rồi bấm Lưu & gửi cho khách")
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
             item { Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) { Text("Ngày ${date(System.currentTimeMillis())}", fontSize = 18.sp, fontWeight = FontWeight.Bold); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { vm.adjustAll(-100) }) { Text("−100") }; Button(onClick = { vm.adjustAll(100) }) { Text("+100") } } } }
-            item { PriceTable(rows, vm::setPrice, vm::removeSize, quotes.firstOrNull()?.createdAt) }
-            item { OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Thêm size", fontSize = 17.sp) } }
+            item { PriceTable(rows, vm::setLabel, vm::setPrice, vm::removeSize, quotes.firstOrNull()?.createdAt) }
+            item { OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Thêm sản phẩm", fontSize = 17.sp) } }
             item { Text("Ghi chú cuối", fontWeight = FontWeight.Bold, fontSize = 17.sp); OutlinedTextField(value = note, onValueChange = vm::setNote, modifier = Modifier.fillMaxWidth(), minLines = 2, textStyle = LocalTextStyle.current.copy(fontSize = 17.sp)) }
             item { QuotePreview(rows, note) }
         }
-        Button(onClick = { vm.saveQuote(); exportPng(ctx, rows, note)?.let { share.launch(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "image/png"; putExtra(Intent.EXTRA_STREAM, it); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Gửi báo giá")) } }, enabled = rows.any { it.newPrice > 0 }, modifier = Modifier.fillMaxWidth().padding(16.dp).height(58.dp), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(8.dp)); Text("Lưu & gửi báo giá", fontSize = 19.sp, fontWeight = FontWeight.Bold) }
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = { vm.saveQuote() }, enabled = rows.any { it.newPrice > 0 }, modifier = Modifier.weight(0.8f).height(58.dp), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Default.Save, null); Spacer(Modifier.width(6.dp)); Text("Lưu", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            Button(onClick = { vm.saveQuote(); exportPng(ctx, rows, note)?.let { share.launch(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "image/png"; putExtra(Intent.EXTRA_STREAM, it); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Gửi báo giá")) } }, enabled = rows.any { it.newPrice > 0 }, modifier = Modifier.weight(1.2f).height(58.dp), shape = RoundedCornerShape(14.dp)) { Icon(Icons.Default.Share, null); Spacer(Modifier.width(6.dp)); Text("Lưu & gửi", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        }
     }
-    if (showAdd) { var size by remember { mutableStateOf("") }; AlertDialog(onDismissRequest = { showAdd = false }, title = { Text("Thêm size") }, text = { OutlinedTextField(value = size, onValueChange = { size = it.filter(Char::isDigit) }, label = { Text("Ví dụ: 25") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true) }, confirmButton = { TextButton(onClick = { vm.addSize(size); showAdd = false }) { Text("Thêm") } }, dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Hủy") } }) }
+    if (showAdd) { var size by remember { mutableStateOf("") }; AlertDialog(onDismissRequest = { showAdd = false }, title = { Text("Thêm sản phẩm") }, text = { OutlinedTextField(value = size, onValueChange = { size = it }, label = { Text("Ví dụ: Trứng vịt loại 25") }, singleLine = true) }, confirmButton = { TextButton(onClick = { vm.addSize(size); showAdd = false }) { Text("Thêm") } }, dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Hủy") } }) }
 }
 
-@Composable private fun PriceTable(rows: List<PriceRow>, setPrice: (Int, String) -> Unit, remove: (Int) -> Unit, oldDate: Long?) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.padding(10.dp)) { Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text("SIZE", fontWeight = FontWeight.Bold); Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("ĐƠN GIÁ CŨ", fontWeight = FontWeight.Bold); Text(oldDate?.let { date(it) } ?: "—", fontSize = 12.sp, color = Color.Gray) }; Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("ĐƠN GIÁ MỚI", fontWeight = FontWeight.Bold); Text(date(System.currentTimeMillis()), fontSize = 12.sp, color = Color.Gray) } }; rows.forEachIndexed { i, r -> Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Text(r.size, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(42.dp)); Text(priceK(r.oldPrice), modifier = Modifier.width(75.dp), fontSize = 16.sp); OutlinedTextField(value = priceK(r.newPrice), onValueChange = { setPrice(i, it) }, placeholder = { Text("nhập") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), textStyle = LocalTextStyle.current.copy(fontSize = 16.sp)); Text(delta(r), color = if (r.newPrice >= r.oldPrice) Green else Color(0xFFC62828), fontSize = 13.sp, modifier = Modifier.width(48.dp)); IconButton(onClick = { remove(i) }) { Icon(Icons.Default.Close, "Xóa size", tint = Color.Gray) } } } } }
+@Composable private fun PriceTable(rows: List<PriceRow>, setLabel: (Int, String) -> Unit, setPrice: (Int, String) -> Unit, remove: (Int) -> Unit, oldDate: Long?) {
+    val grid = Color(0xFFB7B7B7)
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(8.dp).border(1.dp, grid)) {
+            Row(Modifier.fillMaxWidth().background(Color(0xFFEAF3E7))) {
+                Text("TÊN SẢN PHẨM", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.25f).border(1.dp, grid).padding(8.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f).border(1.dp, grid).padding(4.dp)) { Text("ĐƠN GIÁ CŨ", fontWeight = FontWeight.Bold); Text(oldDate?.let { date(it) } ?: "—", fontSize = 12.sp, color = Color.Gray) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f).border(1.dp, grid).padding(4.dp)) { Text("ĐƠN GIÁ MỚI", fontWeight = FontWeight.Bold); Text(date(System.currentTimeMillis()), fontSize = 12.sp, color = Color.Gray); Text("Tăng 100đ", fontSize = 11.sp, color = Green) }
+                Text("±", fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp).border(1.dp, grid).padding(8.dp))
+                Text("", modifier = Modifier.width(42.dp).border(1.dp, grid).padding(8.dp))
+            }
+            rows.forEachIndexed { i, r ->
+                Row(Modifier.fillMaxWidth()) {
+                    OutlinedTextField(value = r.size, onValueChange = { setLabel(i, it) }, singleLine = true, modifier = Modifier.weight(1.25f).border(1.dp, grid).padding(2.dp), textStyle = LocalTextStyle.current.copy(fontSize = 15.sp), placeholder = { Text("Tên") })
+                    Box(Modifier.weight(1f).border(1.dp, grid).padding(12.dp), contentAlignment = Alignment.CenterStart) { Text(priceK(r.oldPrice), fontSize = 16.sp) }
+                    OutlinedTextField(value = r.newText, onValueChange = { setPrice(i, it) }, placeholder = { Text("nhập giá") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).border(1.dp, grid).padding(2.dp), textStyle = LocalTextStyle.current.copy(fontSize = 16.sp))
+                    Text(delta(r), color = if (r.newPrice >= r.oldPrice) Green else Color(0xFFC62828), fontSize = 13.sp, modifier = Modifier.width(48.dp).border(1.dp, grid).padding(12.dp))
+                    IconButton(onClick = { remove(i) }, modifier = Modifier.width(42.dp).border(1.dp, grid)) { Icon(Icons.Default.Close, "Xóa sản phẩm", tint = Color.Gray) }
+                }
+            }
+        }
+    }
 }
 private fun delta(r: PriceRow) = if (r.newPrice == 0 || r.oldPrice == 0) "" else (if (r.newPrice - r.oldPrice > 0) "+" else "") + priceK(kotlin.math.abs(r.newPrice - r.oldPrice))
 
-@Composable private fun QuotePreview(rows: List<PriceRow>, note: String) { Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.padding(16.dp)) { Text("XEM TRƯỚC BÁO GIÁ", color = Green, fontWeight = FontWeight.Bold); Spacer(Modifier.height(8.dp)); Text("BẢNG GIÁ TRỨNG VỊT", fontSize = 21.sp, fontWeight = FontWeight.Bold); rows.forEach { Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text("Size ${it.size}"); Text(money(it.newPrice), fontWeight = FontWeight.Bold) } }; HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text(note, fontSize = 14.sp, color = Color.DarkGray) } } }
+@Composable private fun QuotePreview(rows: List<PriceRow>, note: String) { Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.padding(16.dp)) { Text("XEM TRƯỚC BÁO GIÁ", color = Green, fontWeight = FontWeight.Bold); Spacer(Modifier.height(8.dp)); Text("BẢNG GIÁ TRỨNG VỊT", fontSize = 21.sp, fontWeight = FontWeight.Bold); rows.forEach { Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(it.size); Text(priceK(it.newPrice), fontWeight = FontWeight.Bold) } }; HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text(note, fontSize = 14.sp, color = Color.DarkGray) } } }
 
 @Composable private fun HistoryScreen(vm: QuoteViewModel) {
     val quotes by vm.quotes.collectAsState(); val ctx = LocalContext.current; val scope = rememberCoroutineScope(); var confirm by remember { mutableStateOf<QuoteEntity?>(null) }; var from by remember { mutableStateOf(0L) }; var to by remember { mutableStateOf(Long.MAX_VALUE) }; var filter by remember { mutableStateOf("") }

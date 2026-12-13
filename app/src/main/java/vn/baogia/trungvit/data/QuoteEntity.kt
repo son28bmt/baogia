@@ -3,7 +3,7 @@ package vn.baogia.trungvit.data
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-data class PriceRow(val size: String, val oldPrice: Int, val newPrice: Int)
+data class PriceRow(val size: String, val oldPrice: Int, val newPrice: Int, val newText: String = "")
 
 @Entity(tableName = "quotes")
 data class QuoteEntity(
