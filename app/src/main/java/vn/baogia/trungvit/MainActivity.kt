@@ -38,6 +38,7 @@ import java.util.*
 private val Green = Color(0xFF116B5A); private val Cream = Color(0xFFF6F8F5)
 private val money = NumberFormat.getIntegerInstance(Locale("vi", "VN"))
 private fun money(n: Int) = if (n == 0) "—" else money.format(n) + " đ"
+private fun priceK(n: Int) = if (n == 0) "" else String.format(Locale.US, "%.1f", n / 1000.0)
 private fun date(t: Long) = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(t))
 
 class MainActivity : ComponentActivity() {
@@ -52,13 +53,13 @@ class MainActivity : ComponentActivity() {
 @Composable private fun Header(title: String, subtitle: String? = null) { Column(Modifier.fillMaxWidth().background(Green).padding(horizontal = 20.dp, vertical = 18.dp)) { Text(title, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold); subtitle?.let { Text(it, color = Color.White.copy(.8f), fontSize = 15.sp) } } }
 
 @Composable private fun EditorScreen(vm: QuoteViewModel) {
-    val rows by vm.rows.collectAsState(); val note by vm.note.collectAsState(); val ctx = LocalContext.current; var showAdd by remember { mutableStateOf(false) }
+    val rows by vm.rows.collectAsState(); val note by vm.note.collectAsState(); val quotes by vm.quotes.collectAsState(); val ctx = LocalContext.current; var showAdd by remember { mutableStateOf(false) }
     val share = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     Column(Modifier.fillMaxSize().background(Cream)) {
         Header("Báo giá trứng vịt", "Sửa giá rồi bấm Lưu & gửi cho khách")
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
             item { Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) { Text("Ngày ${date(System.currentTimeMillis())}", fontSize = 18.sp, fontWeight = FontWeight.Bold); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { vm.adjustAll(-100) }) { Text("−100") }; Button(onClick = { vm.adjustAll(100) }) { Text("+100") } } } }
-            item { PriceTable(rows, vm::setPrice, vm::removeSize) }
+            item { PriceTable(rows, vm::setPrice, vm::removeSize, quotes.firstOrNull()?.createdAt) }
             item { OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Thêm size", fontSize = 17.sp) } }
             item { Text("Ghi chú cuối", fontWeight = FontWeight.Bold, fontSize = 17.sp); OutlinedTextField(value = note, onValueChange = vm::setNote, modifier = Modifier.fillMaxWidth(), minLines = 2, textStyle = LocalTextStyle.current.copy(fontSize = 17.sp)) }
             item { QuotePreview(rows, note) }
@@ -68,10 +69,10 @@ class MainActivity : ComponentActivity() {
     if (showAdd) { var size by remember { mutableStateOf("") }; AlertDialog(onDismissRequest = { showAdd = false }, title = { Text("Thêm size") }, text = { OutlinedTextField(value = size, onValueChange = { size = it.filter(Char::isDigit) }, label = { Text("Ví dụ: 25") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true) }, confirmButton = { TextButton(onClick = { vm.addSize(size); showAdd = false }) { Text("Thêm") } }, dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Hủy") } }) }
 }
 
-@Composable private fun PriceTable(rows: List<PriceRow>, setPrice: (Int, String) -> Unit, remove: (Int) -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.padding(10.dp)) { Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text("SIZE", fontWeight = FontWeight.Bold); Text("GIÁ CŨ", fontWeight = FontWeight.Bold); Text("GIÁ MỚI", fontWeight = FontWeight.Bold) }; rows.forEachIndexed { i, r -> Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Text(r.size, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(42.dp)); Text(money(r.oldPrice), modifier = Modifier.width(82.dp), fontSize = 14.sp); OutlinedTextField(value = if (r.newPrice == 0) "" else r.newPrice.toString(), onValueChange = { setPrice(i, it) }, placeholder = { Text("nhập giá") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), textStyle = LocalTextStyle.current.copy(fontSize = 16.sp)); Text(delta(r), color = if (r.newPrice >= r.oldPrice) Green else Color(0xFFC62828), fontSize = 13.sp, modifier = Modifier.width(62.dp)); IconButton(onClick = { remove(i) }) { Icon(Icons.Default.Close, "Xóa size", tint = Color.Gray) } } } } }
+@Composable private fun PriceTable(rows: List<PriceRow>, setPrice: (Int, String) -> Unit, remove: (Int) -> Unit, oldDate: Long?) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.padding(10.dp)) { Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text("SIZE", fontWeight = FontWeight.Bold); Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("ĐƠN GIÁ CŨ", fontWeight = FontWeight.Bold); Text(oldDate?.let { date(it) } ?: "—", fontSize = 12.sp, color = Color.Gray) }; Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("ĐƠN GIÁ MỚI", fontWeight = FontWeight.Bold); Text(date(System.currentTimeMillis()), fontSize = 12.sp, color = Color.Gray) } }; rows.forEachIndexed { i, r -> Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Text(r.size, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(42.dp)); Text(priceK(r.oldPrice), modifier = Modifier.width(75.dp), fontSize = 16.sp); OutlinedTextField(value = priceK(r.newPrice), onValueChange = { setPrice(i, it) }, placeholder = { Text("nhập") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), textStyle = LocalTextStyle.current.copy(fontSize = 16.sp)); Text(delta(r), color = if (r.newPrice >= r.oldPrice) Green else Color(0xFFC62828), fontSize = 13.sp, modifier = Modifier.width(48.dp)); IconButton(onClick = { remove(i) }) { Icon(Icons.Default.Close, "Xóa size", tint = Color.Gray) } } } } }
 }
-private fun delta(r: PriceRow) = if (r.newPrice == 0 || r.oldPrice == 0) "" else (if (r.newPrice - r.oldPrice > 0) "+" else "") + money(r.newPrice - r.oldPrice)
+private fun delta(r: PriceRow) = if (r.newPrice == 0 || r.oldPrice == 0) "" else (if (r.newPrice - r.oldPrice > 0) "+" else "") + priceK(kotlin.math.abs(r.newPrice - r.oldPrice))
 
 @Composable private fun QuotePreview(rows: List<PriceRow>, note: String) { Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Column(Modifier.padding(16.dp)) { Text("XEM TRƯỚC BÁO GIÁ", color = Green, fontWeight = FontWeight.Bold); Spacer(Modifier.height(8.dp)); Text("BẢNG GIÁ TRỨNG VỊT", fontSize = 21.sp, fontWeight = FontWeight.Bold); rows.forEach { Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text("Size ${it.size}"); Text(money(it.newPrice), fontWeight = FontWeight.Bold) } }; HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text(note, fontSize = 14.sp, color = Color.DarkGray) } } }
 
